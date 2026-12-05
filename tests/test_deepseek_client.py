@@ -6,7 +6,9 @@ import pytest
 import requests
 
 from opinion_trading.core.deepseek_client import (
+    DeepSeekSettings,
     MissingDeepSeekKeyError,
+    _parse_scores,
     SAMPLE_TEXTS,
     chat_completions_url,
     deepseek_configured,
@@ -100,6 +102,29 @@ def test_score_texts_mocked_http(monkeypatch):
     assert scores == [0.8, -0.6]
     assert seen["url"].endswith("/v1/chat/completions")
     assert seen["auth"] == "Bearer sk-test-not-real"
+
+
+def test_parse_scores_keeps_prefix_when_model_adds_extra():
+    assert _parse_scores('{"scores": [-1, 1]}', 1) == [-1.0]
+    assert _parse_scores('{"scores": [0.2]}', 2) is None
+
+
+def test_empty_key_omits_authorization(monkeypatch):
+    seen = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        seen["headers"] = headers or {}
+        return _Resp(_chat_payload('{"scores": [0.2]}'))
+
+    monkeypatch.setattr(
+        "opinion_trading.core.deepseek_client.requests.post", fake_post
+    )
+    scores = score_texts_deepseek(
+        ["观望"],
+        settings=DeepSeekSettings(api_key="", base_url="http://127.0.0.1:11434", model="qwen"),
+    )
+    assert scores == [0.2]
+    assert "Authorization" not in seen["headers"]
     # logs / public dicts must not dump the raw key
     public = probe_deepseek()
     assert "sk-test-not-real" not in json.dumps(public)
