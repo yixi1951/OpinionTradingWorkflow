@@ -145,6 +145,24 @@ def test_factor_backtest_lead_lag(tmp_path):
     assert report.n_obs > 0
 
 
+def test_neutralize_leaves_missing_factor_missing():
+    factor = pd.DataFrame(
+        [
+            {"trade_date": "2026-01-02", "symbol": "A", "factor": 0.8},
+            {"trade_date": "2026-01-02", "symbol": "B", "factor": -0.4},
+            {"trade_date": "2026-01-02", "symbol": "C", "factor": float("nan")},
+            {"trade_date": "2026-01-03", "symbol": "A", "factor": 0.2},
+            {"trade_date": "2026-01-03", "symbol": "B", "factor": 0.2},
+            {"trade_date": "2026-01-03", "symbol": "C", "factor": float("nan")},
+        ]
+    )
+    out = neutralize_factor(factor, factor_col="factor")
+    assert pd.isna(out.iloc[2])
+    assert pd.isna(out.iloc[5])
+    assert abs(float(out.iloc[3])) < 1e-9
+    assert abs(float(out.iloc[4])) < 1e-9
+
+
 def test_file_storage_backend(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_BACKEND", "file")
     store = get_storage()

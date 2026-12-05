@@ -148,27 +148,35 @@ def neutralize_factor(
     """
     work = factor_df.copy()
     work[date_col] = pd.to_datetime(work[date_col], errors="coerce")
-    residuals = pd.Series(index=work.index, dtype=float)
+    residuals = pd.Series(np.nan, index=work.index, dtype=float)
 
     for _, group in work.groupby(date_col):
-        y = group[factor_col].astype(float)
-        if y.isna().all() or y.std(ddof=0) < 1e-12:
-            residuals.loc[group.index] = 0.0
+        y = pd.to_numeric(group[factor_col], errors="coerce")
+        valid = y.notna()
+        if int(valid.sum()) < 2:
             continue
-        X_parts = [np.ones(len(group))]
-        if mcap_col in group.columns and group[mcap_col].notna().any():
-            X_parts.append(group[mcap_col].fillna(group[mcap_col].median()).to_numpy())
-        if industry_col in group.columns and group[industry_col].notna().any():
-            dummies = pd.get_dummies(group[industry_col].fillna("UNK"), drop_first=True)
+        idx = y.index[valid.to_numpy()]
+        yv = y.loc[idx]
+        if float(yv.std(ddof=0)) < 1e-12:
+            residuals.loc[idx] = 0.0
+            continue
+        X_parts = [np.ones(len(yv))]
+        if mcap_col in group.columns and group.loc[idx, mcap_col].notna().any():
+            mcap = pd.to_numeric(group.loc[idx, mcap_col], errors="coerce")
+            X_parts.append(mcap.fillna(mcap.median()).to_numpy())
+        if industry_col in group.columns and group.loc[idx, industry_col].notna().any():
+            dummies = pd.get_dummies(
+                group.loc[idx, industry_col].fillna("UNK"), drop_first=True
+            )
             if not dummies.empty:
                 X_parts.append(dummies.to_numpy(dtype=float))
         X = np.column_stack(X_parts)
         try:
-            beta, _, _, _ = np.linalg.lstsq(X, y.to_numpy(), rcond=None)
-            fitted = X @ beta
-            residuals.loc[group.index] = y.to_numpy() - fitted
+            beta, _, _, _ = np.linalg.lstsq(X, yv.to_numpy(dtype=float), rcond=None)
+            fitted = np.dot(X, beta)
+            residuals.loc[idx] = yv.to_numpy(dtype=float) - fitted
         except Exception:
-            residuals.loc[group.index] = y - y.mean()
+            residuals.loc[idx] = yv - float(yv.mean())
     return residuals
 
 
@@ -223,9 +231,10 @@ def run_factor_backtest(
         right_on=["date", "symbol"],
         how="inner",
     )
+    scored = merged.dropna(subset=[factor_col])
     report = FactorBacktestReport(
-        n_days=int(merged[date_col].nunique()) if not merged.empty else 0,
-        n_obs=int(len(merged)),
+        n_days=int(scored[date_col].nunique()) if not scored.empty else 0,
+        n_obs=int(len(scored)),
     )
     if merged.empty:
         return report

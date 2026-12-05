@@ -105,6 +105,21 @@ def test_sent_llm_ignores_keyword_and_openclaw():
     assert abs(m["sent_llm"] - 0.2) < 1e-9
 
 
+def test_sent_llm_is_missing_without_formal_scores():
+    rows = [
+        {
+            "ai_score": 0.9,
+            "keyword_score": 0.4,
+            "score_source": "keyword",
+            "post_time": "2026-03-15 10:00:00",
+        }
+    ]
+    m = measures_for_group(rows, date(2026, 3, 15))
+    assert m["n_llm_posts"] == 0.0
+    assert m["sent_llm"] != m["sent_llm"]
+    assert abs(m["sent_dict"] - 0.4) < 1e-9
+
+
 def test_build_sentiment_panel_and_models():
     raw = []
     for d in ("2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14"):

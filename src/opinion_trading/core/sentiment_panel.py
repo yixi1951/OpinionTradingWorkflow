@@ -63,6 +63,9 @@ def _plain_mean(
         except (TypeError, ValueError):
             continue
     if not vals:
+        # No formal scores is missing, not a neutral zero. FM and Logit drop NaN.
+        if require_llm_source:
+            return float("nan")
         return 0.0
     return max(-1.0, min(1.0, sum(vals) / len(vals)))
 
@@ -87,7 +90,8 @@ def measures_for_group(
     """Compute Mean / Inf / Dict / LLM / Bullishness for one (date, symbol).
 
     ``sent_llm`` averages only rows with ``score_source`` in {jev, deepseek}.
-    Keyword / OpenClaw / influence-weighting are not thesis scoring substitutes.
+    A symbol-day with no such rows is NaN, not 0. Keyword / OpenClaw /
+    influence-weighting are not thesis scoring substitutes.
     """
     usable = [r for r in rows if _usable_row(r)]
     if not usable:

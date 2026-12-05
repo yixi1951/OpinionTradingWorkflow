@@ -414,8 +414,13 @@ def main() -> int:
     fig_dir = report_dir / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
     art = Path("/opt/cursor/artifacts")
+    write_artifacts = False
     if args.also_artifacts:
-        art.mkdir(parents=True, exist_ok=True)
+        try:
+            art.mkdir(parents=True, exist_ok=True)
+            write_artifacts = True
+        except OSError:
+            write_artifacts = False
 
     fm, logit, panel = _load_tables(report_dir)
     counts = _score_source_counts(Path(args.raw_dir))
@@ -432,12 +437,12 @@ def main() -> int:
     for name, fn in outs.items():
         path = fig_dir / name
         fn(path)
-        if args.also_artifacts and path.exists():
+        if write_artifacts and path.exists():
             (art / name).write_bytes(path.read_bytes())
         print("wrote", path)
 
     write_pack_md(report_dir, counts, fm, logit)
-    if args.also_artifacts:
+    if write_artifacts:
         (art / "thesis_results_pack.md").write_text((report_dir / "thesis_results_pack.md").read_text(encoding="utf-8"), encoding="utf-8")
     print("pack", report_dir / "thesis_results_pack.md")
     return 0
