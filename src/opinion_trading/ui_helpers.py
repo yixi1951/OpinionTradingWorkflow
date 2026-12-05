@@ -193,6 +193,9 @@ def filter_comment_evidence(raw_df: pd.DataFrame) -> pd.DataFrame:
             str(row.get("full_text") or row.get("_display") or ""),
             platform=str(row.get("platform", "") or ""),
             url=str(row.get("url", "") or ""),
+            title=str(row.get("title", "") or ""),
+            content=str(row.get("content", "") or ""),
+            summary=str(row.get("summary", "") or ""),
         ),
         axis=1,
     )
@@ -398,7 +401,14 @@ def classify_content_type(row: pd.Series) -> str:
     text = str(row.get("full_text") or row.get("_display") or "")
     platform = str(row.get("platform", "") or "")
     url = str(row.get("url", "") or "")
-    if is_user_comment(text, platform=platform, url=url):
+    if is_user_comment(
+        text,
+        platform=platform,
+        url=url,
+        title=str(row.get("title", "") or ""),
+        content=str(row.get("content", "") or ""),
+        summary=str(row.get("summary", "") or ""),
+    ):
         return "user_comment"
     if is_news_headline(text, platform=platform) or is_news_article(
         text, platform=platform, url=url

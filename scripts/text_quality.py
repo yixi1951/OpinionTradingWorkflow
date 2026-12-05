@@ -161,8 +161,15 @@ def is_news_article(text: str, platform: str = '', url: str = '') -> bool:
     return False
 
 
-def pick_comment_text(text: str, title: str = '', content: str = '', summary: str = '') -> str:
-    """Prefer the shortest non-boilerplate field that looks like a user comment."""
+def pick_comment_text(
+    text: str,
+    title: str = "",
+    content: str = "",
+    summary: str = "",
+    *,
+    shortest: bool = True,
+) -> str:
+    """Pick a non-boilerplate comment field (shortest for display, longest for gating)."""
     candidates: Iterable[str] = (
         str(title or '').strip(),
         str(text or '').strip(),
@@ -181,7 +188,7 @@ def pick_comment_text(text: str, title: str = '', content: str = '', summary: st
             if stripped:
                 return stripped
         return str(title or text or '').strip()
-    clean.sort(key=len)
+    clean.sort(key=len, reverse=not shortest)
     return clean[0]
 
 
@@ -201,10 +208,22 @@ def is_page_chrome(text: str, platform: str = "") -> bool:
 
 
 def is_user_comment(
-    text: str, platform: str = "", url: str = "", title: str = ""
+    text: str,
+    platform: str = "",
+    url: str = "",
+    title: str = "",
+    *,
+    content: str = "",
+    summary: str = "",
 ) -> bool:
     """True when text looks like a user opinion rather than news or page chrome."""
-    body = pick_comment_text(text, title=title)
+    body = pick_comment_text(
+        text,
+        title=title,
+        content=content,
+        summary=summary,
+        shortest=False,
+    )
     if not body or len(body.strip()) < 4:
         return False
     if is_boilerplate(body):
