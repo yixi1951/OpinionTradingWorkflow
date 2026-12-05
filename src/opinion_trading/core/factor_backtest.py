@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Optional, Sequence
@@ -38,35 +40,83 @@ def _to_ak_symbol(symbol: str) -> str:
     return s
 
 
+_HS300_TENCENT = (
+    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000300,day,,,800,qfq"
+)
+
+
+def _read_hs300_cache(cache: Path) -> pd.DataFrame:
+    df = pd.read_csv(cache)
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    return df.dropna(subset=["date", "close"]).sort_values("date")
+
+
+def _covers(df: pd.DataFrame, start: str, end: str) -> bool:
+    if df.empty:
+        return False
+    return bool(df["date"].min() <= pd.Timestamp(start) and df["date"].max() >= pd.Timestamp(end))
+
+
+def _clip_dates(df: pd.DataFrame, start: str, end: str) -> pd.DataFrame:
+    out = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
+    return out[["date", "close"]].sort_values("date").reset_index(drop=True)
+
+
+def _fetch_hs300_tencent() -> pd.DataFrame:
+    """CSI 300 daily close from Tencent's public kline. Close is field index 2."""
+    req = urllib.request.Request(_HS300_TENCENT, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    block = payload["data"]["sh000300"]
+    bars = block.get("qfqday") or block["day"]
+    rows = [{"date": bar[0], "close": float(bar[2])} for bar in bars]
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    return df.dropna(subset=["date", "close"]).sort_values("date")
+
+
 def fetch_hs300_benchmark(
     start: str,
     end: str,
     *,
     cache_csv: str = "data/reports/hs300_benchmark.csv",
 ) -> pd.DataFrame:
-    """Fetch HS300 daily close via akshare; cache locally."""
-    cache = Path(cache_csv)
-    try:
-        import akshare as ak  # type: ignore
+    """CSI 300 daily close for ``start``..``end``.
 
-        df = ak.stock_zh_index_daily(symbol="sh000300")
-        df = df.rename(columns={"date": "date", "close": "close"})
-        df["date"] = pd.to_datetime(df["date"], errors="coerce")
-        df = df.dropna(subset=["date", "close"])
-        df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
-        df = df[["date", "close"]].sort_values("date")
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        df.to_csv(cache, index=False)
-        return df
+    Uses a local cache when it already covers the window. Otherwise downloads
+    the Tencent kline, then tries akshare. A straight synthetic series is only
+    returned when every source fails, so offline unit tests still run.
+    """
+    cache = Path(cache_csv)
+    if cache.exists():
+        cached = _read_hs300_cache(cache)
+        if _covers(cached, start, end):
+            return _clip_dates(cached, start, end)
+
+    downloaded: Optional[pd.DataFrame] = None
+    try:
+        downloaded = _fetch_hs300_tencent()
     except Exception as exc:
-        logger.warning("HS300 fetch failed: %s", exc)
-        if cache.exists():
-            df = pd.read_csv(cache)
-            df["date"] = pd.to_datetime(df["date"], errors="coerce")
-            return df.dropna(subset=["date", "close"])
-        # Synthetic flat benchmark for offline tests
-        dates = pd.date_range(start, end, freq="B")
-        return pd.DataFrame({"date": dates, "close": np.linspace(4000, 4100, len(dates))})
+        logger.warning("HS300 Tencent fetch failed: %s", exc)
+        try:
+            import akshare as ak  # type: ignore
+
+            raw = ak.stock_zh_index_daily(symbol="sh000300")
+            raw = raw.rename(columns={"date": "date", "close": "close"})
+            raw["date"] = pd.to_datetime(raw["date"], errors="coerce")
+            downloaded = raw.dropna(subset=["date", "close"])[["date", "close"]]
+        except Exception as ak_exc:
+            logger.warning("HS300 akshare fetch failed: %s", ak_exc)
+
+    if downloaded is not None and not downloaded.empty:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        downloaded.sort_values("date").to_csv(cache, index=False)
+        return _clip_dates(downloaded, start, end)
+
+    if cache.exists():
+        return _clip_dates(_read_hs300_cache(cache), start, end)
+    dates = pd.date_range(start, end, freq="B")
+    return pd.DataFrame({"date": dates, "close": np.linspace(4000, 4100, len(dates))})
 
 
 def attach_forward_returns(

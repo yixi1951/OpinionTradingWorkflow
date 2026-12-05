@@ -89,11 +89,19 @@ def save_thesis_model_reports(
     out_dir = Path(report_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
-    for key in ("fama_macbeth", "logit", "panel_merged"):
+    filenames = {
+        "fama_macbeth": f"{tag}_fama_macbeth.csv",
+        "logit": f"{tag}_logit.csv",
+        "panel_merged": f"{tag}_panel_merged.csv",
+        "robustness": f"{tag}_robustness_fm.csv",
+        "hs300_spread": f"{tag}_hs300_spread.csv",
+        "walkforward": f"{tag}_walkforward.csv",
+    }
+    for key, filename in filenames.items():
         df = results.get(key)
-        if df is None:
+        if df is None or not isinstance(df, pd.DataFrame):
             continue
-        path = out_dir / f"{tag}_{key}.csv"
+        path = out_dir / filename
         df.to_csv(path, index=False)
         paths[key] = path
     # Markdown summary

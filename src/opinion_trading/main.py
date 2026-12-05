@@ -611,6 +611,22 @@ def main() -> None:
             panel_path.parent.mkdir(parents=True, exist_ok=True)
             panel.to_csv(panel_path, index=False)
         results = run_thesis_models(panel, prices)
+        merged = results.get("panel_merged")
+        if merged is not None and not merged.empty:
+            from opinion_trading.core.factor_backtest import fetch_hs300_benchmark
+            from opinion_trading.core.panel_validation import run_panel_validation
+
+            # Index forward returns need closes after the last panel day.
+            start_ts = pd.to_datetime(merged["trade_date"]).min() - pd.Timedelta(days=10)
+            end_ts = pd.to_datetime(merged["trade_date"]).max() + pd.Timedelta(days=40)
+            start = str(start_ts.date())
+            end = str(end_ts.date())
+            bench = fetch_hs300_benchmark(
+                start,
+                end,
+                cache_csv=str(Path(runtime.report_dir) / "hs300_benchmark.csv"),
+            )
+            results.update(run_panel_validation(merged, bench))
         paths = save_thesis_model_reports(results, runtime.report_dir)
         print("=== Thesis Models Completed ===")
         print(f"Panel: {panel_path} rows={len(panel)}")
@@ -631,7 +647,43 @@ def main() -> None:
         )
 
         runtime = load_runtime_config(args.config)
-        prices = load_prices(args.price_file)
+        prices = load_prices(resolve_price_csv(args.price_file))
+        panel_path = Path(runtime.report_dir) / "sentiment_panel.csv"
+        if panel_path.exists():
+            panel = pd.read_csv(panel_path)
+            measures = [
+                c for c in ("bullishness", "sent_llm", "sent_dict") if c in panel.columns
+            ]
+            if measures and not panel.empty:
+                start_ts = pd.to_datetime(panel["trade_date"]).min() - pd.Timedelta(days=10)
+                end_ts = pd.to_datetime(panel["trade_date"]).max() + pd.Timedelta(days=40)
+                bench = fetch_hs300_benchmark(
+                    str(start_ts.date()),
+                    str(end_ts.date()),
+                    cache_csv=str(Path(runtime.report_dir) / "hs300_benchmark.csv"),
+                )
+                print("=== Factor Backtest (sentiment panel) ===")
+                for measure in measures:
+                    factor_df = panel[["trade_date", "symbol", measure]].rename(
+                        columns={measure: "factor"}
+                    )
+                    report = run_factor_backtest(
+                        factor_df,
+                        prices,
+                        benchmark_df=bench,
+                        horizons=(1, 3, 5),
+                        neutralize=True,
+                    )
+                    out = save_factor_backtest_report(
+                        report, runtime.report_dir, tag=measure
+                    )
+                    print(f"{measure}: {out} obs={report.n_obs} days={report.n_days}")
+                    for h, st in sorted(report.horizons.items()):
+                        print(
+                            f"  T+{h}: IC={st['ic_mean']:.4f} ICIR={st['icir']:.4f} "
+                            f"L/S={st['long_short_excess']:.4%}"
+                        )
+                return
         # Build factor panel from sentiment_history or signal confidence
         sent_path = Path(runtime.memory_dir) / "sentiment_history.jsonl"
         sig_path = Path(runtime.memory_dir) / "signal_history.jsonl"
@@ -753,6 +805,17 @@ def main() -> None:
             transaction_costs=tx_costs,
         )
         out = save_walk_forward_report(runtime.report_dir, report)
+        panel_path = Path(runtime.report_dir) / "sentiment_panel.csv"
+        if panel_path.exists():
+            from opinion_trading.core.panel_validation import walk_forward_panel
+            from opinion_trading.core.thesis_models import merge_panel_with_returns
+
+            spanel = pd.read_csv(panel_path)
+            merged = merge_panel_with_returns(spanel, prices)
+            panel_wf = walk_forward_panel(merged)
+            panel_out = Path(runtime.report_dir) / "thesis_walkforward.csv"
+            panel_wf.to_csv(panel_out, index=False)
+            print(f"Panel walk-forward: {panel_out} rows={len(panel_wf)}")
         print("=== Walk-Forward Completed ===")
         print(f"Report: {out}")
         print(f"Folds: {len(report.folds)}")
