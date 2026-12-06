@@ -13,7 +13,12 @@ import pandas as pd
 
 from opinion_trading.core.fama_macbeth import _newey_west_se, run_fama_macbeth_grid
 
-DEFAULT_MEASURES: Sequence[str] = ("sent_llm", "bullishness", "sent_dict")
+DEFAULT_MEASURES: Sequence[str] = (
+    "sent_llm",
+    "bullishness",
+    "bullishness_dict",
+    "sent_dict",
+)
 DEFAULT_HORIZONS: Sequence[int] = (1, 3, 5)
 DEFAULT_CONTROLS: Sequence[str] = ("lag_ret_1d", "attention_m")
 

@@ -22,6 +22,7 @@ DEFAULT_MEASURES: Sequence[str] = (
     "sent_dict",
     "sent_llm",
     "bullishness",
+    "bullishness_dict",
 )
 
 

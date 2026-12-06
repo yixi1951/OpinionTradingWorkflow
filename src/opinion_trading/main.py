@@ -652,7 +652,9 @@ def main() -> None:
         if panel_path.exists():
             panel = pd.read_csv(panel_path)
             measures = [
-                c for c in ("bullishness", "sent_llm", "sent_dict") if c in panel.columns
+                c
+                for c in ("bullishness", "bullishness_dict", "sent_llm", "sent_dict")
+                if c in panel.columns
             ]
             if measures and not panel.empty:
                 start_ts = pd.to_datetime(panel["trade_date"]).min() - pd.Timedelta(days=10)

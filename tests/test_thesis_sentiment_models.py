@@ -117,7 +117,32 @@ def test_sent_llm_is_missing_without_formal_scores():
     m = measures_for_group(rows, date(2026, 3, 15))
     assert m["n_llm_posts"] == 0.0
     assert m["sent_llm"] != m["sent_llm"]
+    assert m["bullishness"] != m["bullishness"]
     assert abs(m["sent_dict"] - 0.4) < 1e-9
+    assert m["bullishness_dict"] > 0
+
+
+def test_bullishness_ignores_keyword_posts_when_formal_scores_exist():
+    rows = [
+        {
+            "ai_score": 0.9,
+            "keyword_score": 0.9,
+            "score_source": "keyword",
+            "post_time": "2026-03-15 10:00:00",
+        },
+        {
+            "ai_score": -0.8,
+            "keyword_score": 0.0,
+            "score_source": "jev",
+            "post_time": "2026-03-15 11:00:00",
+        },
+    ]
+    m = measures_for_group(rows, date(2026, 3, 15))
+    assert m["n_llm_posts"] == 1.0
+    assert m["n_bull"] == 0.0
+    assert m["n_bear"] == 1.0
+    assert m["bullishness"] < 0
+    assert m["attention_m"] > 0
 
 
 def test_build_sentiment_panel_and_models():
@@ -170,7 +195,7 @@ def test_build_sentiment_panel_and_models():
     assert not results["fama_macbeth"].empty
     assert not results["logit"].empty
     assert set(results["fama_macbeth"]["measure"]) <= set(
-        ["sent_mean", "sent_inf", "sent_dict", "sent_llm", "bullishness"]
+        ["sent_mean", "sent_inf", "sent_dict", "sent_llm", "bullishness", "bullishness_dict"]
     )
 
 

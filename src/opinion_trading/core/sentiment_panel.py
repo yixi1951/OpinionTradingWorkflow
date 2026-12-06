@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
-from opinion_trading.core.bullishness import bullishness_from_rows
+from opinion_trading.core.bullishness import attention_m, bullishness_from_rows
 from opinion_trading.core.signal_weights import combined_post_weight
 from opinion_trading.core.time_decay import weighted_mean_scores
 
@@ -89,9 +89,10 @@ def measures_for_group(
 ) -> Dict[str, float]:
     """Compute Mean / Inf / Dict / LLM / Bullishness for one (date, symbol).
 
-    ``sent_llm`` averages only rows with ``score_source`` in {jev, deepseek}.
-    A symbol-day with no such rows is NaN, not 0. Keyword / OpenClaw /
-    influence-weighting are not thesis scoring substitutes.
+    ``sent_llm`` and ``bullishness`` use only rows with ``score_source`` in
+    {jev, deepseek}. A symbol-day with no such rows is NaN, not 0 and not the
+    dictionary fallback. ``bullishness_dict`` is the same Antweiler index on
+    ``keyword_score``. Attention ``M`` counts every usable post.
     """
     usable = [r for r in rows if _usable_row(r)]
     if not usable:
@@ -115,29 +116,45 @@ def measures_for_group(
         score_key="ai_score",
         fallback_key="keyword_score",
     )
-    # Bullishness for the main path uses LLM rows when available.
-    bull_base = llm_rows if llm_rows else usable
-    bull = bullishness_from_rows(
-        bull_base,
+    # Formal bullishness counts only Jev/DeepSeek posts. Dictionary posts stay
+    # in bullishness_dict so a missing formal score is not filled in.
+    if llm_rows:
+        bull = bullishness_from_rows(
+            llm_rows,
+            threshold=bull_threshold,
+            score_key="ai_score",
+            fallback_key="ai_score",
+        )
+        bullishness = float(bull["bullishness"])
+        agreement = float(bull["agreement"])
+        n_bull = float(bull["n_bull"])
+        n_bear = float(bull["n_bear"])
+        n_neutral = float(bull["n_neutral"])
+    else:
+        bullishness = agreement = n_bull = n_bear = n_neutral = float("nan")
+    dict_bull = bullishness_from_rows(
+        usable,
         threshold=bull_threshold,
-        score_key="ai_score",
-        fallback_key="keyword_score" if not llm_rows else "ai_score",
+        score_key="keyword_score",
+        fallback_key="keyword_score",
     )
+    attn = float(attention_m(len(usable)))
     out = {
         "sent_mean": float(sent_mean),
         "sent_inf": float(sent_inf),
         "sent_dict": float(sent_dict),
         "sent_llm": float(sent_llm),
-        "bullishness": float(bull["bullishness"]),
-        "agreement": float(bull["agreement"]),
-        "attention_m": float(bull["attention_m"]),
+        "bullishness": bullishness,
+        "bullishness_dict": float(dict_bull["bullishness"]),
+        "agreement": agreement,
+        "attention_m": attn,
         "n_posts": float(len(usable)),
         "n_llm_posts": float(len(llm_rows)),
-        "n_bull": float(bull["n_bull"]),
-        "n_bear": float(bull["n_bear"]),
-        "n_neutral": float(bull["n_neutral"]),
+        "n_bull": n_bull,
+        "n_bear": n_bear,
+        "n_neutral": n_neutral,
     }
-    out["sent_x_m"] = float(sent_inf) * float(bull["attention_m"])
+    out["sent_x_m"] = float(sent_inf) * attn
     try:
         out["mean_post_weight"] = float(
             sum(combined_post_weight(r) for r in usable) / max(1, len(usable))
@@ -182,6 +199,7 @@ def build_sentiment_panel(
                 "sent_dict",
                 "sent_llm",
                 "bullishness",
+                "bullishness_dict",
                 "agreement",
                 "attention_m",
                 "n_posts",
