@@ -43,3 +43,9 @@ bullishness_dict        5   0.001085 0.004288  0.253105      45    791 0.293924
 bullishness_dict        1 -0.011893  -0.140708  0.551001 0.541451   1049  0.471878
 bullishness_dict        3  0.000529  -0.273646  0.548634 0.537270    915  0.463388
 bullishness_dict        5 -0.143631  -0.237735  0.537701 0.513120    809  0.472188
+
+## Formal score coverage
+
+- Symbol-days with a Jev or DeepSeek score: 610
+- Formal posts on the merged panel: 2745
+- Days with at least 5 scored names: 13

@@ -602,14 +602,9 @@ def main() -> None:
         runtime = load_runtime_config(args.config)
         prices = load_prices(resolve_price_csv(args.price_file))
         panel_path = Path(runtime.report_dir) / "sentiment_panel.csv"
-        if panel_path.exists():
-            import pandas as _pd
-
-            panel = _pd.read_csv(panel_path)
-        else:
-            panel = build_sentiment_panel(load_raw_rows_from_dir(runtime.raw_dir))
-            panel_path.parent.mkdir(parents=True, exist_ok=True)
-            panel.to_csv(panel_path, index=False)
+        panel = build_sentiment_panel(load_raw_rows_from_dir(runtime.raw_dir))
+        panel_path.parent.mkdir(parents=True, exist_ok=True)
+        panel.to_csv(panel_path, index=False)
         results = run_thesis_models(panel, prices)
         merged = results.get("panel_merged")
         if merged is not None and not merged.empty:

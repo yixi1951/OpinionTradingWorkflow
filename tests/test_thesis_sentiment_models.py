@@ -15,7 +15,7 @@ from opinion_trading.core.bullishness import (
 from opinion_trading.core.direction_logit import run_direction_logit
 from opinion_trading.core.fama_macbeth import run_fama_macbeth
 from opinion_trading.core.sentiment_panel import build_sentiment_panel, measures_for_group
-from opinion_trading.core.thesis_models import run_thesis_models
+from opinion_trading.core.thesis_models import run_thesis_models, save_thesis_model_reports
 
 
 def test_antweiler_bullishness_symmetric():
@@ -222,3 +222,23 @@ def test_fama_macbeth_and_logit_smoke():
     lg = run_direction_logit(df, measure_col="sent_mean", horizon=1)
     assert lg.n_obs > 0
     assert 0.0 <= lg.accuracy <= 1.0
+
+
+def test_report_counts_formal_score_coverage(tmp_path):
+    merged = pd.DataFrame(
+        {
+            "trade_date": ["2026-11-16", "2026-11-16", "2026-11-17"],
+            "symbol": ["A", "B", "A"],
+            "n_llm_posts": [2, 0, 3],
+        }
+    )
+    results = {
+        "fama_macbeth": pd.DataFrame({"measure": ["sent_llm"]}),
+        "logit": pd.DataFrame({"measure": ["sent_llm"]}),
+        "panel_merged": merged,
+    }
+    paths = save_thesis_model_reports(results, tmp_path)
+    text = paths["markdown"].read_text(encoding="utf-8")
+    assert "Symbol-days with a Jev or DeepSeek score: 2" in text
+    assert "Formal posts on the merged panel: 5" in text
+    assert "Days with at least 5 scored names: 0" in text

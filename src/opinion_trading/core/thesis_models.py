@@ -123,6 +123,25 @@ def save_thesis_model_reports(
         else "(empty)",
         "",
     ]
+    merged = results.get("panel_merged")
+    if isinstance(merged, pd.DataFrame) and "n_llm_posts" in merged.columns:
+        scored = merged[pd.to_numeric(merged["n_llm_posts"], errors="coerce").fillna(0) > 0]
+        by_day = (
+            scored.groupby("trade_date")["symbol"].nunique()
+            if not scored.empty
+            else pd.Series(dtype=int)
+        )
+        posts = float(pd.to_numeric(scored["n_llm_posts"], errors="coerce").sum()) if len(scored) else 0.0
+        lines.extend(
+            [
+                "## Formal score coverage",
+                "",
+                f"- Symbol-days with a Jev or DeepSeek score: {len(scored)}",
+                f"- Formal posts on the merged panel: {posts:.0f}",
+                f"- Days with at least 5 scored names: {int((by_day >= 5).sum())}",
+                "",
+            ]
+        )
     md.write_text("\n".join(lines), encoding="utf-8")
     paths["markdown"] = md
     return paths
