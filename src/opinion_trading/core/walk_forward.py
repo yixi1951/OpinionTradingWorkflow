@@ -134,6 +134,9 @@ def save_walk_forward_report(report_dir: str, report: WalkForwardReport) -> Path
     lines = [
         "# Walk-Forward 样本外评估",
         "",
+        "> 这份报告用的是信号历史日历，和股吧文本窗口不是同一段。",
+        "> 论文第6章用 `thesis_walkforward.md`。下面的数字不要写进正文。",
+        "",
         f"- 平均测试集准确率: **{report.avg_test_accuracy:.2%}**",
         f"- 平均测试 Sharpe-like: **{report.avg_test_sharpe:.4f}**",
         f"- 平均训练→测试准确率落差: **{report.avg_degradation_accuracy:+.2%}**",

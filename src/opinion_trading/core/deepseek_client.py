@@ -175,10 +175,9 @@ def _post_chat(
 ) -> Dict[str, Any]:
     settings = settings or require_deepseek_key()
     url = chat_completions_url(settings.base_url)
-    headers = {
-        "Authorization": f"Bearer {settings.api_key}",
-        "Content-Type": "application/json",
-    }
+    headers = {"Content-Type": "application/json"}
+    if settings.api_key:
+        headers["Authorization"] = f"Bearer {settings.api_key}"
     payload = {
         "model": settings.model,
         "messages": messages,
@@ -284,8 +283,15 @@ def _parse_scores(content: str, expected: int) -> Optional[List[float]]:
         scores = obj.get("scores")
     else:
         return None
-    if not isinstance(scores, list) or len(scores) != expected:
+    if not isinstance(scores, list) or len(scores) < expected:
         return None
+    if len(scores) > expected:
+        logger.warning(
+            "sentiment JSON returned %s scores for %s texts; keeping the first ones",
+            len(scores),
+            expected,
+        )
+        scores = scores[:expected]
     out: List[float] = []
     for item in scores:
         try:
